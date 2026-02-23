@@ -1,0 +1,208 @@
+local Players = game:GetService("Players")
+local UserInputService = game:GetService("UserInputService")
+
+local LocalPlayer = Players.LocalPlayer
+local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
+
+local character = LocalPlayer.Character or LocalPlayer.CharacterAdded:Wait()
+
+local hitRemote = character
+	:WaitForChild("Status")
+	:WaitForChild("Communicate")
+	:WaitForChild("Hit")
+
+--------------------------------------------------
+-- GUI
+--------------------------------------------------
+
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "MobileKillGui"
+ScreenGui.Parent = PlayerGui
+
+local Frame = Instance.new("Frame")
+Frame.Parent = ScreenGui
+Frame.Size = UDim2.new(0, 320, 0, 170)
+Frame.Position = UDim2.new(0.5, -160, 0.7, 0)
+Frame.BackgroundColor3 = Color3.fromRGB(25,25,25)
+Frame.BorderSizePixel = 0
+Frame.Active = true
+Frame.Draggable = true
+
+local Title = Instance.new("TextLabel")
+Title.Parent = Frame
+Title.Size = UDim2.new(1,0,0,35)
+Title.Text = "Mobile Kill Distance"
+Title.TextColor3 = Color3.new(1,1,1)
+Title.BackgroundTransparency = 1
+Title.TextScaled = true
+
+--------------------------------------------------
+-- TOGGLE BUTTON
+--------------------------------------------------
+
+local ToggleButton = Instance.new("TextButton")
+ToggleButton.Parent = Frame
+ToggleButton.Size = UDim2.new(0.8,0,0,35)
+ToggleButton.Position = UDim2.new(0.1,0,0.3,0)
+ToggleButton.TextScaled = true
+ToggleButton.BackgroundColor3 = Color3.fromRGB(150,0,0)
+ToggleButton.TextColor3 = Color3.new(1,1,1)
+
+local enabled = false
+
+local function updateToggle()
+	if enabled then
+		ToggleButton.Text = "ON"
+		ToggleButton.BackgroundColor3 = Color3.fromRGB(0,170,0)
+	else
+		ToggleButton.Text = "OFF"
+		ToggleButton.BackgroundColor3 = Color3.fromRGB(170,0,0)
+	end
+end
+
+updateToggle()
+
+ToggleButton.MouseButton1Click:Connect(function()
+	enabled = not enabled
+	updateToggle()
+end)
+
+--------------------------------------------------
+-- SLIDER + TYPEABLE NUMBER
+--------------------------------------------------
+
+local minDistance = 5
+local maxDistance = 100
+local currentDistance = 20
+local dragging = false
+
+-- Slider Bar
+local SliderBar = Instance.new("Frame")
+SliderBar.Parent = Frame
+SliderBar.Size = UDim2.new(0.8,0,0,12)
+SliderBar.Position = UDim2.new(0.1,0,0.6,0)
+SliderBar.BackgroundColor3 = Color3.fromRGB(80,80,80)
+
+-- Slider Button
+local SliderButton = Instance.new("Frame")
+SliderButton.Parent = SliderBar
+SliderButton.Size = UDim2.new(0,20,0,25)
+SliderButton.BackgroundColor3 = Color3.fromRGB(0,120,255)
+
+-- TextBox (Type Distance)
+local DistanceBox = Instance.new("TextBox")
+DistanceBox.Parent = Frame
+DistanceBox.Size = UDim2.new(0.8,0,0,35)
+DistanceBox.Position = UDim2.new(0.1,0,0.75,0)
+DistanceBox.BackgroundColor3 = Color3.fromRGB(40,40,40)
+DistanceBox.TextColor3 = Color3.new(1,1,1)
+DistanceBox.TextScaled = true
+DistanceBox.ClearTextOnFocus = false
+DistanceBox.PlaceholderText = "Enter Distance (5 - 100)"
+DistanceBox.Text = tostring(currentDistance)
+
+-- Function to update everything
+local function setDistance(value)
+	value = math.clamp(value, minDistance, maxDistance)
+	currentDistance = value
+	
+	local percent = (value - minDistance) / (maxDistance - minDistance)
+	SliderButton.Position = UDim2.new(percent, -10, -0.5, 0)
+	
+	DistanceBox.Text = tostring(value)
+end
+
+-- Initial setup
+setDistance(currentDistance)
+
+-- Slider drag
+SliderButton.InputBegan:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseButton1
+	or input.UserInputType == Enum.UserInputType.Touch then
+		dragging = true
+	end
+end)
+
+UserInputService.InputEnded:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseButton1
+	or input.UserInputType == Enum.UserInputType.Touch then
+		dragging = false
+	end
+end)
+
+UserInputService.InputChanged:Connect(function(input)
+	if dragging and (
+		input.UserInputType == Enum.UserInputType.MouseMovement
+		or input.UserInputType == Enum.UserInputType.Touch
+	) then
+		
+		local percent = math.clamp(
+			(input.Position.X - SliderBar.AbsolutePosition.X) / SliderBar.AbsoluteSize.X,
+			0, 1
+		)
+
+		local value = math.floor(minDistance + (maxDistance - minDistance) * percent)
+		setDistance(value)
+	end
+end)
+
+-- Typing updates slider
+DistanceBox.FocusLost:Connect(function()
+	local number = tonumber(DistanceBox.Text)
+	if number then
+		setDistance(number)
+	else
+		setDistance(currentDistance)
+	end
+end)
+
+--------------------------------------------------
+-- HIT LOOP
+--------------------------------------------------
+
+task.spawn(function()
+	while true do
+		task.wait()
+
+		if not enabled then
+			continue
+		end
+
+		local myCharacter = LocalPlayer.Character
+		if not myCharacter then continue end
+
+		local myRoot = myCharacter:FindFirstChild("HumanoidRootPart")
+		if not myRoot then continue end
+
+		for _, player in ipairs(Players:GetPlayers()) do
+			if player ~= LocalPlayer and player.Character then
+
+				local char = player.Character
+				local humanoid = char:FindFirstChildOfClass("Humanoid")
+				local arm = char:FindFirstChild("LeftUpperArm")
+				local root = char:FindFirstChild("HumanoidRootPart")
+
+				if humanoid and arm and root then
+					local distance = (myRoot.Position - root.Position).Magnitude
+
+					if distance <= currentDistance then
+						local args = {
+							{
+								f_hit = arm,
+								Knockback = true,
+								HitPos = arm.Position,
+								CurSide = "Left",
+								Limb = "Hand",
+								Timestamp = tick(),
+								Type = "Limbs",
+								f_humanoid = humanoid
+							}
+						}
+
+						hitRemote:FireServer(unpack(args))
+					end
+				end
+			end
+		end
+	end
+end)
